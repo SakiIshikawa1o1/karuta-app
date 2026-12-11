@@ -37,6 +37,9 @@ const AffiliationApprovalPage = lazy(() => import("./pages/AffiliationApprovalPa
 export default function App() {
   return (
     <div className="app">
+      {import.meta.env.VITE_APP_ENV === "DEV" && (
+        <div className="environment-banner">開発環境 DEV</div>
+      )}
       <Header />
 
       <main className="page">
