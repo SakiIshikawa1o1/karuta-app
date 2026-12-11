@@ -1,3 +1,11 @@
+.environment-banner {
+  padding: 0.5rem 1rem;
+  background: #fff1cc;
+  color: #4a3100;
+  font-weight: 700;
+  text-align: center;
+}
+
 /* =========================================================
    01. Header
    画面上部の共通ヘッダー
