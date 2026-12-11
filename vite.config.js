@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { readFileSync } from 'node:fs'
 import process from 'node:process'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -21,6 +22,25 @@ function isPublicSupabaseKey(key, projectRef) {
     return claims?.role === 'anon' && claims.ref === projectRef
   } catch {
     return false
+  }
+}
+
+function devPagesAccess() {
+  return {
+    name: 'manimani-dev-pages-access',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: '_worker.js',
+        source: readFileSync(new URL('./cloudflare/pages-dev-access.js', import.meta.url), 'utf8'),
+      })
+      this.emitFile({
+        type: 'asset',
+        fileName: '_routes.json',
+        source: JSON.stringify({ version: 1, include: ['/*'], exclude: [] }),
+      })
+    },
   }
 }
 
@@ -56,7 +76,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
   }
 
   return {
-    plugins: [react()],
+    plugins: appEnv === 'DEV' ? [react(), devPagesAccess()] : [react()],
     envPrefix: [],
     define: {
       'import.meta.env.VITE_APP_ENV': JSON.stringify(appEnv),
