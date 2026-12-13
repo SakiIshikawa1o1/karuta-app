@@ -3,10 +3,9 @@
 ========================================================= */
 
 .mypage-modern {
-  overflow-x: hidden;
+  /* Clip horizontal overflow while leaving vertical scrolling to the document. */
+  overflow-x: clip;
   overflow-y: visible;
-  overscroll-behavior-y: auto;
-  -webkit-overflow-scrolling: touch;
   touch-action: auto;
 }
 
