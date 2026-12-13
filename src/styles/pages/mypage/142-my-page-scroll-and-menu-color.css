@@ -6,19 +6,30 @@
   /* Clip horizontal overflow while leaving vertical scrolling to the document. */
   overflow-x: clip;
   overflow-y: visible;
-  touch-action: auto;
 }
 
-.mypage-modern *,
-.mypage-modern *::before,
-.mypage-modern *::after {
-  touch-action: auto;
-}
+@media (max-width: 768px) {
+  /* The shared mobile styles otherwise turn the layout wrappers into scroll containers. */
+  html:has(.mypage-modern),
+  html:has(.mypage-modern) :is(body, #root, .app, main.page) {
+    overflow-x: clip;
+    overflow-y: visible;
+  }
 
-.mypage-modern .mypage-modern-summary-card,
-.mypage-modern .mypage-modern-menu-card > button,
-.mypage-modern .mypage-modern-admin-grid button {
-  touch-action: pan-y;
+  .mypage-modern {
+    /* Keep the minimum height stable while the browser toolbar moves. */
+    min-height: 100svh;
+  }
+
+  .mypage-modern :is(.mypage-modern-profile-card, .mypage-modern-menu-card) {
+    overflow: clip;
+  }
+
+  .app:has(.mypage-modern) .site-header {
+    background: linear-gradient(180deg, #fffdf8, #fffaf6);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 .mypage-modern input,
