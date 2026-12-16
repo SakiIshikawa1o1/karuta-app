@@ -236,6 +236,7 @@ export default function ApplicationAdminPage() {
           id,
           title,
           event_date,
+          stripe_payments_enabled,
           venue
         )
       `)
@@ -552,6 +553,10 @@ export default function ApplicationAdminPage() {
                       pendingStatuses[app.id] || normalizeStatus(app.status);
 
                     const statusClass = STATUS_CLASS[currentStatus] || "";
+                    const stripeEnabled = app.tournaments?.stripe_payments_enabled === true;
+                    const choices = stripeEnabled && normalizeStatus(app.status) !== "confirmed"
+                      ? STATUS_OPTIONS.filter(({ value }) => !["payment_confirming", "confirmed"].includes(value))
+                      : STATUS_OPTIONS;
                     const isChanged =
                       currentStatus !== normalizeStatus(app.status);
                     const classLevelName =
@@ -576,11 +581,12 @@ export default function ApplicationAdminPage() {
                           <select
                             className={`application-admin-status-select ${statusClass}`}
                             value={currentStatus}
+                            disabled={stripeEnabled && normalizeStatus(app.status) === "confirmed"}
                             onChange={(e) =>
                               handleStatusChange(app.id, e.target.value)
                             }
                           >
-                            {STATUS_OPTIONS.map((status) => (
+                            {choices.map((status) => (
                               <option key={status.value} value={status.value}>
                                 {status.label}
                               </option>

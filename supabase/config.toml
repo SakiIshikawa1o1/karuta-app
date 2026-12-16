@@ -1,0 +1,9 @@
+project_id = "karuta-app"
+
+[functions.stripe-payments]
+# Auth.getUser validates the bearer token inside this function.
+verify_jwt = false
+
+[functions.stripe-webhook]
+# Stripe authenticates with the signature on the raw request body.
+verify_jwt = false

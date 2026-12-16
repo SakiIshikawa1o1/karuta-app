@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../contexts/AuthContext";
 import SiteFooter from "../components/SiteFooter";
+import { invokeStripePayments } from "../lib/stripePayments";
+import { getClassEntryFee, formatYen } from "../utils/classEntryFees";
 
 const STATUS_LABEL = {
   applied: "申込済み",
@@ -54,7 +56,7 @@ const STATUS_TABS = [
   },
   {
     key: "payment",
-    label: "振り込み",
+    label: "支払い",
     statuses: ["selected", "payment_pending", "payment_confirming"],
   },
   {
@@ -105,6 +107,12 @@ function isApplicationDeadlineClosed(application) {
 export default function ApplicationStatusPage() {
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
+  const userId = user?.id;
+  const [searchParams] = useSearchParams();
+  const paymentReturn = searchParams.get("stripe");
+  const returnedApplicationId = searchParams.get("application");
+  const [payingId, setPayingId] = useState(null);
+  const [paymentMessage, setPaymentMessage] = useState("");
 
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -115,79 +123,111 @@ export default function ApplicationStatusPage() {
   const [classLevels, setClassLevels] = useState([]);
   const [danRanks, setDanRanks] = useState([]);
 
-  const fetchApplications = async () => {
-    if (!user) {
-      setApplications([]);
-      setLoading(false);
-      return;
-    }
+  const fetchApplications = useCallback(() => {
+    if (!userId) return;
 
-    setLoading(true);
-    setMessage("");
-
-    const [applicationsResult, classLevelsResult, danRanksResult] =
-      await Promise.all([
-        supabase
-      .from("applications")
-      .select(`
-        id,
-        status,
-        applied_at,
-        applicant_name,
-        tournament_title,
-        class_level_id,
-        dan_rank_id,
-        tournaments (
+    return Promise.all([
+      supabase
+        .from("applications")
+        .select(`
           id,
-          title,
-          event_date,
-          application_deadline,
-          venue
-        )
-      `)
-      .eq("user_id", user.id)
-      .neq("status", "cancelled")
-      .neq("status", "rejected_acknowledged")
-          .order("applied_at", { ascending: false }),
-        supabase
-          .from("class_levels")
-          .select("id, name, sort_order")
-          .order("sort_order", { ascending: true }),
-        supabase
-          .from("dan_ranks")
-          .select("id, name, sort_order")
-          .order("sort_order", { ascending: true }),
-      ]);
+          status,
+          applied_at,
+          applicant_name,
+          tournament_title,
+          class_level_id,
+          dan_rank_id,
+          tournaments (
+            id,
+            title,
+            event_date,
+            application_deadline,
+            stripe_payments_enabled,
+            venue
+          )
+        `)
+        .eq("user_id", userId)
+        .neq("status", "cancelled")
+        .neq("status", "rejected_acknowledged")
+        .order("applied_at", { ascending: false }),
+      supabase
+        .from("class_levels")
+        .select("id, code, name, sort_order")
+        .order("sort_order", { ascending: true }),
+      supabase
+        .from("dan_ranks")
+        .select("id, name, sort_order")
+        .order("sort_order", { ascending: true }),
+    ]).then(([applicationsResult, classLevelsResult, danRanksResult]) => {
+      setLoading(false);
 
-    setLoading(false);
+      if (applicationsResult.error) {
+        setMessage(`申し込み状況の取得に失敗しました：${applicationsResult.error.message}`);
+        return;
+      }
 
-    if (applicationsResult.error) {
-      setMessage(`申し込み状況の取得に失敗しました：${applicationsResult.error.message}`);
-      return;
-    }
+      setMessage("");
+      if (!classLevelsResult.error) setClassLevels(classLevelsResult.data ?? []);
+      if (!danRanksResult.error) setDanRanks(danRanksResult.data ?? []);
 
-    if (!classLevelsResult.error) setClassLevels(classLevelsResult.data ?? []);
-    if (!danRanksResult.error) setDanRanks(danRanksResult.data ?? []);
+      const sortedData = [...(applicationsResult.data ?? [])].sort((a, b) => {
+        const dateA = a.tournaments?.event_date ?? "";
+        const dateB = b.tournaments?.event_date ?? "";
+        return dateA.localeCompare(dateB);
+      });
 
-    const sortedData = [...(applicationsResult.data ?? [])].sort((a, b) => {
-      const dateA = a.tournaments?.event_date ?? "";
-      const dateB = b.tournaments?.event_date ?? "";
-      return dateA.localeCompare(dateB);
+      setApplications(
+        sortedData.map((app) => ({
+          ...app,
+          status: normalizeStatus(app.status),
+        }))
+      );
+      setLastUpdated(new Date());
     });
-
-    setApplications(
-      sortedData.map((app) => ({
-        ...app,
-        status: normalizeStatus(app.status),
-      }))
-    );
-    setLastUpdated(new Date());
-  };
+  }, [userId]);
 
   useEffect(() => {
     if (authLoading) return;
     fetchApplications();
-  }, [authLoading, user]);
+  }, [authLoading, fetchApplications]);
+
+  const returnedApplicationStatus = applications.find(
+    (app) => app.id === returnedApplicationId,
+  )?.status;
+
+  useEffect(() => {
+    if (paymentReturn !== "success" ||
+        !["selected", "payment_pending"].includes(returnedApplicationStatus)) return;
+
+    let count = 0;
+    const timer = window.setInterval(() => {
+      count += 1;
+      fetchApplications();
+      if (count === 6) window.clearInterval(timer);
+    }, 2500);
+    return () => window.clearInterval(timer);
+  }, [fetchApplications, paymentReturn, returnedApplicationStatus]);
+
+  const startPayment = async (event, applicationId) => {
+    event.stopPropagation();
+    setPayingId(applicationId);
+    setPaymentMessage("");
+    try {
+      const result = await invokeStripePayments({ action: "checkout", applicationId });
+      if (result.url) {
+        window.location.assign(result.url);
+        return;
+      }
+      setPaymentMessage(result.status === "paid"
+        ? "参加費のお支払いを確認しました。"
+        : "参加費のお支払い結果を確認中です。");
+      await fetchApplications();
+    } catch (error) {
+      setPaymentMessage(error.message);
+    } finally {
+      setPayingId(null);
+    }
+  };
 
   const tabCounts = useMemo(() => {
     return STATUS_TABS.reduce((acc, tab) => {
@@ -331,6 +371,15 @@ export default function ApplicationStatusPage() {
       </section>
 
       {message && <p className="application-status-message">{message}</p>}
+      {(paymentMessage || (paymentReturn && returnedApplicationStatus)) && (
+        <p className="application-status-message" role="status">
+          {paymentMessage || (returnedApplicationStatus === "confirmed"
+            ? "参加費のお支払いを確認しました。"
+            : paymentReturn === "success"
+              ? "お支払い結果を確認中です。反映されない場合は画面下部の「更新」を押してください。"
+              : "決済画面から戻りました。「カードで支払う」から再開できます。")}
+        </p>
+      )}
 
       {loading || authLoading ? (
         <div className="application-status-empty">読み込み中...</div>
@@ -349,6 +398,11 @@ export default function ApplicationStatusPage() {
             const appStatus = normalizeStatus(app.status);
             const statusClass = STATUS_CLASS[appStatus] ?? "";
             const isCancellationClosed = isApplicationDeadlineClosed(app);
+            const stripeEnabled = tournament?.stripe_payments_enabled === true;
+            const awaitingPayment = ["selected", "payment_pending"].includes(appStatus);
+            const entryFee = getClassEntryFee(
+              classLevels.find((item) => item.id === app.class_level_id)?.code,
+            );
             const classLevelName =
               classLevels.find((item) => item.id === app.class_level_id)?.name ||
               "";
@@ -432,7 +486,19 @@ export default function ApplicationStatusPage() {
                     </button>
                   )}
 
-                  {app.status === "selected" || app.status === "payment_pending" ? (
+                  {stripeEnabled && awaitingPayment && (
+                    <button
+                      type="button"
+                      className="application-status-action-button paid"
+                      disabled={payingId !== null || entryFee === null}
+                      onClick={(event) => startPayment(event, app.id)}
+                    >
+                      {payingId === app.id ? "決済画面を準備中…" : entryFee === null
+                        ? "参加費未設定" : `カードで支払う（${formatYen(entryFee)}）`}
+                    </button>
+                  )}
+
+                  {!stripeEnabled && awaitingPayment && (
                     <button
                       type="button"
                       className="application-status-action-button paid"
@@ -442,9 +508,9 @@ export default function ApplicationStatusPage() {
                     >
                       入金済みにする
                     </button>
-                  ) : null}
+                  )}
 
-                  {app.status === "payment_confirming" && (
+                  {!stripeEnabled && app.status === "payment_confirming" && (
                     <button
                       type="button"
                       className="application-status-action-button back-unpaid"
@@ -466,7 +532,10 @@ export default function ApplicationStatusPage() {
 
       <div className="application-status-footer-note">
         <span>申込状況の反映には時間がかかる場合があります。</span>
-        <button type="button" onClick={fetchApplications}>
+        <button type="button" onClick={() => {
+          setLoading(true);
+          fetchApplications();
+        }}>
           更新：{formatLastUpdated(lastUpdated)} ↻
         </button>
       </div>

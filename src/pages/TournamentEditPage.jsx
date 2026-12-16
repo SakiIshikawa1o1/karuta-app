@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../contexts/AuthContext";
 import { ROLE } from "../utils/roles";
+import TournamentStripeSettings from "../components/TournamentStripeSettings";
 import {
   buildGuidelineFilePath,
   getGuidelineContentType,
@@ -100,7 +101,8 @@ export default function TournamentEditPage() {
   const isSystemAdmin =
     typeof hasRole === "function" ? hasRole(ROLE.SYSTEM_ADMIN) : false;
 
-  const initialTournamentId = location.state?.tournamentId || "";
+  const initialTournamentId =
+    location.state?.tournamentId || new URLSearchParams(location.search).get("tournament") || "";
 
   const [tournaments, setTournaments] = useState([]);
   const [selectedId, setSelectedId] = useState("");
@@ -485,6 +487,9 @@ export default function TournamentEditPage() {
 
             {selectedId && (
               <>
+                {selectedTournament && selectedTournament.created_by === user?.id && (
+                  <TournamentStripeSettings key={selectedId} tournament={selectedTournament} />
+                )}
                 <div className="tournament-edit-row">
                   <div className="tournament-edit-label">
                     <span>大会名</span>

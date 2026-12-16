@@ -24,3 +24,19 @@ Supabase Auth email confirmation also needs Dashboard settings:
 - Authentication > Providers > Email: enable Confirm email.
 - Authentication > URL Configuration: set Site URL to the app origin.
 - Redirect URLs: add `http://localhost:5173/auth/callback` and the production `/auth/callback` URL.
+
+## 大会参加費の Stripe Connect 決済
+
+大会の作成者が「大会管理 → 編集する → 参加費の決済」から日本の Stripe Express アカウントを連携し、本人確認と受取口座を登録してから、大会ごとにカード決済を有効にできます。当選者は「申込状況」から Stripe Checkout で参加費を支払います。Stripe が入金を確認すると、申込状況が自動で「参加確定」になります。Stripe 決済を有効にしていない大会は、引き続き銀行振込を利用できます。
+
+参加費は申込時の級をもとにサーバーで決まります。A・B 級は 2,500 円、C・D 級は 2,000 円、E 級は 1,500 円です。参加費が未設定の F 級を含む大会では Stripe 決済を有効にできません。銀行振込が入金確認中の場合は、その確認を終えてから決済方法を切り替えてください。
+
+### Supabase と Stripe の設定
+
+1. 日本の Stripe プラットフォームアカウントで Connect と Express を設定します。動作確認は Stripe のテストモードと検証用 Supabase プロジェクトで実施してください。
+2. 検証先に `supabase/migrations/20261216000940_stripe_connect_payments.sql` を適用してから、Edge Functions `stripe-payments` と `stripe-webhook` をデプロイします。既存の Supabase プロジェクトはスキーマを前提とするため、空のデータベースにこのマイグレーションだけを適用することはできません。
+3. Stripe Dashboard の Webhook で、プラットフォームの「自分のアカウント」のイベント `checkout.session.completed` と `checkout.session.expired` を選択します。送信先は `https://<PROJECT_REF>.supabase.co/functions/v1/stripe-webhook` です。
+4. Supabase の Edge Functions シークレットに `STRIPE_SECRET_KEY`、Webhook の署名シークレット `STRIPE_WEBHOOK_SECRET`、アプリのオリジン `STRIPE_APP_URL` を登録します。`STRIPE_APP_URL` にはフロントエンドの URL を指定します。キーと署名シークレットは同じ Stripe モードのものを使い、本番では本番用の値を設定してください。
+5. フロントエンドをデプロイし、検証用大会で、Stripe 連携、当選者の支払い、参加確定、決済画面から戻った後の再開を確認します。本番大会は主催者が管理画面で有効にするまで銀行振込です。
+
+売上は Destination Charge で大会主催者の Stripe アカウントに移り、サービス独自の手数料は差し引きません。Stripe の処理手数料はプラットフォームが負担します。返金はプラットフォームの Stripe Dashboard で処理し、必要に応じて移転を取り消してください。返金による申込状況の自動更新は対象外です。
