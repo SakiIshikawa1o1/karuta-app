@@ -40,7 +40,7 @@ export default function TournamentStripeSettings({ tournament }) {
         <span>参加費の決済</span>
       </div>
       <div>
-        <p>{enabled ? "Stripe カード決済" : "銀行振込"}</p>
+        <p>{enabled ? "振り込み・手渡し・Stripe カード決済" : "振り込み・手渡し"}</p>
         {settings && (
           <>
             {!settings.livemode && <p>Stripe テストモード</p>}
@@ -50,7 +50,7 @@ export default function TournamentStripeSettings({ tournament }) {
                   Stripe ダッシュボード
                 </button>
                 <button className="primary-button" type="button" disabled={busy} onClick={() => runAction(enabled ? "disable" : "enable")}>
-                  {enabled ? "銀行振込に戻す" : "Stripe 決済を有効にする"}
+                  {enabled ? "Stripe 決済を無効にする" : "Stripe 決済を有効にする"}
                 </button>
               </div>
             ) : (
@@ -61,7 +61,7 @@ export default function TournamentStripeSettings({ tournament }) {
                 </button>
                 {enabled && (
                   <button className="secondary-button" type="button" disabled={busy} onClick={() => runAction("disable")}>
-                    銀行振込に戻す
+                    Stripe 決済を無効にする
                   </button>
                 )}
               </>

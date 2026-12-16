@@ -142,6 +142,40 @@ async function checkout(services: PaymentServices, userId: string, applicationId
   throw new PaymentError("決済画面の準備ができませんでした。もう一度お試しください。");
 }
 
+async function expireCheckout(services: PaymentServices, userId: string, applicationId: string) {
+  const { stripe, db, livemode } = services;
+  const { data: application, error: applicationError } = await db.from("applications")
+    .select("id").eq("id", applicationId).eq("user_id", userId).maybeSingle();
+  if (applicationError) throw applicationError;
+  if (!application) throw new PaymentError("申込情報が見つかりません。", 404);
+
+  const { data: payment, error } = await db.from("stripe_entry_payments")
+    .select("stripe_session_id, state, livemode")
+    .eq("application_id", application.id).neq("state", "expired").maybeSingle();
+  if (error) throw error;
+  if (payment?.state === "paid") return { status: "paid" };
+  if (!payment?.stripe_session_id) return { status: "expired" };
+  if (payment.livemode !== livemode) throw new PaymentError("決済モードを確認してください。");
+
+  const sessionId = payment.stripe_session_id;
+  let session = await stripe.checkout.sessions.retrieve(sessionId);
+  if (session.status === "open") {
+    try {
+      session = await stripe.checkout.sessions.expire(sessionId);
+    } catch (expireError) {
+      // Stripe may finish the payment while the expiration request is in flight.
+      session = await stripe.checkout.sessions.retrieve(sessionId);
+      if (session.status === "open") throw expireError;
+    }
+  }
+
+  const state = await recordEntrySession(services, session);
+  if (state === "pending") {
+    throw new PaymentError("キャッシュレス決済を確認中です。時間をおいて申込状況を確認してください。");
+  }
+  return { status: state };
+}
+
 Deno.serve(async (request) => {
   let headers: Record<string, string> = {};
   try {
@@ -169,6 +203,9 @@ Deno.serve(async (request) => {
     const body = await request.json().catch(() => null);
     if (body?.action === "checkout" && isUuid(body.applicationId)) {
       return Response.json(await checkout(services, user.id, body.applicationId, origin), { headers });
+    }
+    if (body?.action === "expire_checkout" && isUuid(body.applicationId)) {
+      return Response.json(await expireCheckout(services, user.id, body.applicationId), { headers });
     }
     if (isUuid(body?.tournamentId) && ["status", "onboard", "dashboard", "enable", "disable"].includes(body.action)) {
       return Response.json(await organizerAction(services, user.id, body.tournamentId, body.action, origin), { headers });

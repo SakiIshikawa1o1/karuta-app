@@ -515,16 +515,15 @@ export default function ApplicationAdminPage() {
 
                 <tbody>
                   {filteredApplications.map((app) => {
-                    const currentStatus =
-                      pendingStatuses[app.id] || normalizeApplicationStatus(app.status);
+                    const savedStatus = normalizeApplicationStatus(app.status);
+                    const currentStatus = pendingStatuses[app.id] || savedStatus;
 
                     const statusClass = STATUS_CLASS[currentStatus] || "";
                     const stripeEnabled = app.tournaments?.stripe_payments_enabled === true;
-                    const choices = stripeEnabled && normalizeApplicationStatus(app.status) !== "confirmed"
+                    const choices = stripeEnabled && !["payment_confirming", "confirmed"].includes(savedStatus)
                       ? STATUS_OPTIONS.filter(({ value }) => !["payment_confirming", "confirmed"].includes(value))
                       : STATUS_OPTIONS;
-                    const isChanged =
-                      currentStatus !== normalizeApplicationStatus(app.status);
+                    const isChanged = currentStatus !== savedStatus;
                     const classLevelName =
                       classLevels.find((item) => item.id === app.class_level_id)
                         ?.name || "未入力";
@@ -547,7 +546,7 @@ export default function ApplicationAdminPage() {
                           <select
                             className={`application-admin-status-select ${statusClass}`}
                             value={currentStatus}
-                            disabled={stripeEnabled && normalizeApplicationStatus(app.status) === "confirmed"}
+                            disabled={stripeEnabled && savedStatus === "confirmed"}
                             onChange={(e) =>
                               handleStatusChange(app.id, e.target.value)
                             }

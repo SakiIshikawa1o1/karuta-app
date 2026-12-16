@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../contexts/AuthContext";
@@ -87,7 +87,10 @@ export default function ApplicationStatusPage() {
   const [searchParams] = useSearchParams();
   const paymentReturn = searchParams.get("stripe");
   const returnedApplicationId = searchParams.get("application");
-  const [payingId, setPayingId] = useState(null);
+  const paymentDialog = useRef(null);
+  const [paymentApplication, setPaymentApplication] = useState(null);
+  const [paymentAction, setPaymentAction] = useState(null);
+  const [paymentError, setPaymentError] = useState("");
   const [paymentMessage, setPaymentMessage] = useState("");
 
   const [applications, setApplications] = useState([]);
@@ -184,24 +187,75 @@ export default function ApplicationStatusPage() {
     return () => window.clearInterval(timer);
   }, [fetchApplications, paymentReturn, returnedApplicationStatus]);
 
-  const startPayment = async (event, applicationId) => {
+  const openPaymentDialog = (event, application) => {
     event.stopPropagation();
-    setPayingId(applicationId);
+    setPaymentApplication(application);
+    setPaymentError("");
     setPaymentMessage("");
+    paymentDialog.current.showModal();
+  };
+
+  const saveStatus = (applicationId, status) =>
+    supabase
+      .from("applications")
+      .update({ status, updated_by: userId })
+      .eq("id", applicationId)
+      .eq("user_id", userId)
+      .select("id")
+      .single()
+      .throwOnError();
+
+  const startPayment = async () => {
+    setPaymentAction("checkout");
+    setPaymentError("");
     try {
-      const result = await invokeStripePayments({ action: "checkout", applicationId });
+      const result = await invokeStripePayments({
+        action: "checkout",
+        applicationId: paymentApplication.id,
+      });
       if (result.url) {
         window.location.assign(result.url);
         return;
       }
+      paymentDialog.current.close();
       setPaymentMessage(result.status === "paid"
         ? "参加費のお支払いを確認しました。"
         : "参加費のお支払い結果を確認中です。");
       await fetchApplications();
     } catch (error) {
-      setPaymentMessage(error.message);
+      setPaymentError(error.message);
     } finally {
-      setPayingId(null);
+      setPaymentAction(null);
+    }
+  };
+
+  const reportManualPayment = async () => {
+    const { id: applicationId } = paymentApplication;
+    setPaymentAction("manual");
+    setPaymentError("");
+    try {
+      try {
+        await saveStatus(applicationId, "payment_confirming");
+      } catch (error) {
+        if (error.code !== "PT409") throw error;
+        const result = await invokeStripePayments({ action: "expire_checkout", applicationId });
+        if (result.status === "paid") {
+          paymentDialog.current.close();
+          setPaymentMessage("キャッシュレス決済のお支払いを確認しました。");
+          await fetchApplications();
+          return;
+        }
+        await saveStatus(applicationId, "payment_confirming");
+      }
+      setApplications((prev) => prev.map((app) =>
+        app.id === applicationId ? { ...app, status: "payment_confirming" } : app
+      ));
+      paymentDialog.current.close();
+      setPaymentMessage("主催者に入金確認を依頼しました。");
+    } catch (error) {
+      setPaymentError(error.message);
+    } finally {
+      setPaymentAction(null);
     }
   };
 
@@ -251,16 +305,10 @@ export default function ApplicationStatusPage() {
 
     if (!ok) return;
 
-    const { error } = await supabase
-      .from("applications")
-      .update({
-        status: nextStatus,
-        updated_by: user.id,
-      })
-      .eq("id", application.id)
-      .eq("user_id", user.id);
-
-    if (error) {
+    setPaymentMessage("");
+    try {
+      await saveStatus(application.id, nextStatus);
+    } catch (error) {
       setMessage(`ステータス変更に失敗しました：${error.message}`);
       return;
     }
@@ -290,6 +338,11 @@ export default function ApplicationStatusPage() {
     if (!tournamentId) return;
     navigate(`/tournaments/${tournamentId}`);
   };
+
+  const checkoutFee = getClassEntryFee(
+    classLevels.find((grade) => grade.id === paymentApplication?.class_level_id)?.code,
+  );
+  const stripeEnabled = paymentApplication?.tournaments?.stripe_payments_enabled === true;
 
   return (
     <div className="application-status-page">
@@ -353,7 +406,7 @@ export default function ApplicationStatusPage() {
             ? "参加費のお支払いを確認しました。"
             : paymentReturn === "success"
               ? "お支払い結果を確認中です。反映されない場合は画面下部の「更新」を押してください。"
-              : "決済画面から戻りました。「カードで支払う」から再開できます。")}
+              : "決済画面から戻りました。「入金済みにする」から支払い方法を選べます。")}
         </p>
       )}
 
@@ -374,11 +427,6 @@ export default function ApplicationStatusPage() {
             const appStatus = app.status;
             const statusClass = STATUS_CLASS[appStatus] ?? "";
             const isCancellationClosed = isApplicationDeadlineClosed(app);
-            const stripeEnabled = tournament?.stripe_payments_enabled === true;
-            const awaitingPayment = appStatus === "payment_pending";
-            const entryFee = getClassEntryFee(
-              classLevels.find((item) => item.id === app.class_level_id)?.code,
-            );
             const classLevelName =
               classLevels.find((item) => item.id === app.class_level_id)?.name ||
               "";
@@ -462,31 +510,18 @@ export default function ApplicationStatusPage() {
                     </button>
                   )}
 
-                  {stripeEnabled && awaitingPayment && (
+                  {appStatus === "payment_pending" && (
                     <button
                       type="button"
                       className="application-status-action-button paid"
-                      disabled={payingId !== null || entryFee === null}
-                      onClick={(event) => startPayment(event, app.id)}
-                    >
-                      {payingId === app.id ? "決済画面を準備中…" : entryFee === null
-                        ? "参加費未設定" : `カードで支払う（${formatYen(entryFee)}）`}
-                    </button>
-                  )}
-
-                  {!stripeEnabled && awaitingPayment && (
-                    <button
-                      type="button"
-                      className="application-status-action-button paid"
-                      onClick={(event) =>
-                        updateApplicationStatus(event, app, "payment_confirming")
-                      }
+                      aria-haspopup="dialog"
+                      onClick={(event) => openPaymentDialog(event, app)}
                     >
                       入金済みにする
                     </button>
                   )}
 
-                  {!stripeEnabled && app.status === "payment_confirming" && (
+                  {appStatus === "payment_confirming" && (
                     <button
                       type="button"
                       className="application-status-action-button back-unpaid"
@@ -505,6 +540,54 @@ export default function ApplicationStatusPage() {
           })}
         </section>
       )}
+
+      <dialog
+        ref={paymentDialog}
+        className="application-payment-dialog"
+        aria-labelledby="application-payment-heading"
+        onCancel={(event) => { if (paymentAction) event.preventDefault(); }}
+        onClose={() => setPaymentApplication(null)}
+      >
+        <h2 id="application-payment-heading">参加費の支払い方法</h2>
+        <p>{paymentApplication?.tournaments?.title ?? paymentApplication?.tournament_title}</p>
+        <div className="application-payment-options">
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={paymentAction !== null}
+            onClick={reportManualPayment}
+          >
+            振り込み・手渡し済み
+          </button>
+          <p>主催者に入金確認を依頼します。</p>
+          <button
+            type="button"
+            className="primary-button"
+            disabled={paymentAction !== null || !stripeEnabled || checkoutFee === null}
+            aria-describedby="application-payment-checkout-note"
+            onClick={startPayment}
+          >
+            キャッシュレス決済に進む
+          </button>
+          <p id="application-payment-checkout-note">
+            {!stripeEnabled ? "この大会はキャッシュレス決済の準備中です。"
+              : checkoutFee === null ? "参加費は大会主催者にご確認ください。"
+              : `Stripe で ${formatYen(checkoutFee)} を支払います。`}
+          </p>
+        </div>
+        {paymentAction && (
+          <p role="status">{paymentAction === "checkout" ? "決済画面を準備中…" : "入金確認を依頼中…"}</p>
+        )}
+        {paymentError && <p className="error-text" role="alert">{paymentError}</p>}
+        <button
+          type="button"
+          className="secondary-button application-payment-close"
+          disabled={paymentAction !== null}
+          onClick={() => paymentDialog.current.close()}
+        >
+          閉じる
+        </button>
+      </dialog>
 
       <div className="application-status-footer-note">
         <span>申込状況の反映には時間がかかる場合があります。</span>
