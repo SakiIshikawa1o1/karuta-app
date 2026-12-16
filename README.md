@@ -34,7 +34,7 @@ Supabase Auth email confirmation also needs Dashboard settings:
 ### Supabase と Stripe の設定
 
 1. 日本の Stripe プラットフォームアカウントで Connect と Express を設定します。動作確認は Stripe のテストモードと検証用 Supabase プロジェクトで実施してください。
-2. 検証先に `20261216000940_stripe_connect_payments.sql` と `20261216225318_unify_unpaid_application_status.sql` を順に適用してから、Edge Functions `stripe-payments` と `stripe-webhook` をデプロイします。既存の Supabase プロジェクトはスキーマを前提とするため、空のデータベースには先に既存のスキーマが必要です。
+2. 検証先に `20261216230208_stripe_connect_payments.sql` と `20261216230221_unify_unpaid_application_status.sql` を順に適用してから、Edge Functions `stripe-payments` と `stripe-webhook` をデプロイします。既存の Supabase プロジェクトはスキーマを前提とするため、空のデータベースには先に既存のスキーマが必要です。
 3. Stripe Dashboard の Webhook で、プラットフォームの「自分のアカウント」のイベント `checkout.session.completed` と `checkout.session.expired` を選択します。送信先は `https://<PROJECT_REF>.supabase.co/functions/v1/stripe-webhook` です。
 4. Supabase の Edge Functions シークレットに `STRIPE_SECRET_KEY`、Webhook の署名シークレット `STRIPE_WEBHOOK_SECRET`、アプリのオリジン `STRIPE_APP_URL` を登録します。`STRIPE_APP_URL` にはフロントエンドの URL を指定します。キーと署名シークレットは同じ Stripe モードのものを使い、本番では本番用の値を設定してください。
 5. フロントエンドをデプロイし、検証用大会で、Stripe 連携、当選者の支払い、参加確定、決済画面から戻った後の再開を確認します。本番大会は主催者が管理画面で有効にするまで銀行振込です。
