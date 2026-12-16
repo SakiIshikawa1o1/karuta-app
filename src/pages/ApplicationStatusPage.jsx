@@ -6,29 +6,11 @@ import SiteFooter from "../components/SiteFooter";
 import { invokeStripePayments } from "../lib/stripePayments";
 import { getClassEntryFee, formatYen } from "../utils/classEntryFees";
 
-const STATUS_LABEL = {
-  applied: "申込済み",
-  lottery: "抽選中",
-  selected: "当選",
-  rejected: "落選",
-  rejected_acknowledged: "落選確認済み",
-  payment_pending: "当選・未入金",
-  payment_confirming: "入金確認中",
-  confirmed: "参加確定",
-  cancelled: "キャンセル済み",
-};
-
-const STATUS_CLASS = {
-  applied: "status-applied",
-  lottery: "status-lottery",
-  selected: "status-selected",
-  rejected: "status-not-selected",
-  rejected_acknowledged: "status-not-selected",
-  payment_pending: "status-selected",
-  payment_confirming: "status-payment-checking",
-  confirmed: "status-payment-confirmed",
-  cancelled: "status-cancelled",
-};
+import {
+  APPLICATION_STATUS_CLASS as STATUS_CLASS,
+  APPLICATION_STATUS_LABEL as STATUS_LABEL,
+  normalizeApplicationStatus,
+} from "../utils/applicationStatuses";
 
 const STATUS_TABS = [
   {
@@ -37,7 +19,6 @@ const STATUS_TABS = [
     statuses: [
       "applied",
       "lottery",
-      "selected",
       "rejected",
       "payment_pending",
       "payment_confirming",
@@ -57,7 +38,7 @@ const STATUS_TABS = [
   {
     key: "payment",
     label: "支払い",
-    statuses: ["selected", "payment_pending", "payment_confirming"],
+    statuses: ["payment_pending", "payment_confirming"],
   },
   {
     key: "confirmed",
@@ -65,11 +46,6 @@ const STATUS_TABS = [
     statuses: ["confirmed"],
   },
 ];
-
-function normalizeStatus(status) {
-  if (status === "payment_confirmed") return "confirmed";
-  return status;
-}
 
 function formatDate(dateString) {
   if (!dateString) return "日程未定";
@@ -179,7 +155,7 @@ export default function ApplicationStatusPage() {
       setApplications(
         sortedData.map((app) => ({
           ...app,
-          status: normalizeStatus(app.status),
+          status: normalizeApplicationStatus(app.status),
         }))
       );
       setLastUpdated(new Date());
@@ -197,7 +173,7 @@ export default function ApplicationStatusPage() {
 
   useEffect(() => {
     if (paymentReturn !== "success" ||
-        !["selected", "payment_pending"].includes(returnedApplicationStatus)) return;
+        returnedApplicationStatus !== "payment_pending") return;
 
     let count = 0;
     const timer = window.setInterval(() => {
@@ -232,7 +208,7 @@ export default function ApplicationStatusPage() {
   const tabCounts = useMemo(() => {
     return STATUS_TABS.reduce((acc, tab) => {
       acc[tab.key] = applications.filter((app) =>
-        tab.statuses.includes(normalizeStatus(app.status))
+        tab.statuses.includes(app.status)
       ).length;
       return acc;
     }, {});
@@ -247,7 +223,7 @@ export default function ApplicationStatusPage() {
       const snapshotTitle = app.tournament_title ?? "";
       const venue = app.tournaments?.venue ?? "";
 
-      const matchesTab = activeStatuses.includes(normalizeStatus(app.status));
+      const matchesTab = activeStatuses.includes(app.status);
 
       const matchesSearch =
         searchText.trim() === "" ||
@@ -395,11 +371,11 @@ export default function ApplicationStatusPage() {
         <section className="application-status-list">
           {filteredApplications.map((app) => {
             const tournament = app.tournaments;
-            const appStatus = normalizeStatus(app.status);
+            const appStatus = app.status;
             const statusClass = STATUS_CLASS[appStatus] ?? "";
             const isCancellationClosed = isApplicationDeadlineClosed(app);
             const stripeEnabled = tournament?.stripe_payments_enabled === true;
-            const awaitingPayment = ["selected", "payment_pending"].includes(appStatus);
+            const awaitingPayment = appStatus === "payment_pending";
             const entryFee = getClassEntryFee(
               classLevels.find((item) => item.id === app.class_level_id)?.code,
             );

@@ -6,6 +6,7 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../contexts/AuthContext";
 import { ROLE, ROLE_LABEL } from "../utils/roles";
 import { sortAffiliationsByKana } from "../utils/affiliations";
+import { normalizeApplicationStatus } from "../utils/applicationStatuses";
 import SiteFooter from "../components/SiteFooter";
 
 function SimpleIcon() {
@@ -262,7 +263,7 @@ export default function MyPage() {
   const daysUntilNext = getDaysUntil(nextApplication?.tournaments?.event_date);
 
   const unpaidCount = applications.filter((app) =>
-    ["selected", "payment_pending"].includes(app.status)
+    normalizeApplicationStatus(app.status) === "payment_pending"
   ).length;
 
   const handleChange = (field, value) => {

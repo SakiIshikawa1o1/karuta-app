@@ -5,47 +5,13 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../contexts/AuthContext";
 import { ROLE } from "../utils/roles";
 
-const STATUS_LABEL = {
-  applied: "申込済み",
-  lottery: "抽選中",
-  selected: "当選",
-  rejected: "落選",
-  rejected_acknowledged: "落選確認済み",
-  payment_pending: "当選・未入金",
-  payment_confirming: "入金確認中",
-  confirmed: "参加確定",
-  cancelled: "キャンセル済み",
-};
+import {
+  APPLICATION_STATUS_CLASS as STATUS_CLASS,
+  APPLICATION_STATUS_LABEL as STATUS_LABEL,
+  normalizeApplicationStatus,
+} from "../utils/applicationStatuses";
 
-const STATUS_CLASS = {
-  applied: "status-applied",
-  cancelled: "status-cancelled",
-  lottery: "status-lottery",
-  selected: "status-selected",
-  rejected: "status-not-selected",
-  rejected_acknowledged: "status-not-selected",
-  payment_pending: "status-selected",
-  payment_confirming: "status-payment-checking",
-  confirmed: "status-payment-confirmed",
-  cancelled: "status-cancelled",
-};
-
-const STATUS_OPTIONS = [
-  { value: "applied", label: "申込済み" },
-  { value: "lottery", label: "抽選中" },
-  { value: "selected", label: "当選" },
-  { value: "rejected", label: "落選" },
-  { value: "rejected_acknowledged", label: "落選確認済み" },
-  { value: "payment_pending", label: "当選・未入金" },
-  { value: "payment_confirming", label: "入金確認中" },
-  { value: "confirmed", label: "参加確定" },
-  { value: "cancelled", label: "キャンセル済み" },
-];
-
-function normalizeStatus(status) {
-  if (status === "payment_confirmed") return "confirmed";
-  return status;
-}
+const STATUS_OPTIONS = Object.entries(STATUS_LABEL).map(([value, label]) => ({ value, label }));
 
 function formatDate(dateString) {
   if (!dateString) return "日程未定";
@@ -148,7 +114,7 @@ export default function ApplicationAdminPage() {
     return applications.filter((app) => {
       const nextStatus = pendingStatuses[app.id];
       if (!nextStatus) return false;
-      return nextStatus !== normalizeStatus(app.status);
+      return nextStatus !== normalizeApplicationStatus(app.status);
     }).length;
   }, [applications, pendingStatuses]);
 
@@ -297,7 +263,7 @@ export default function ApplicationAdminPage() {
     const changes = applications
       .map((app) => {
         const nextStatus = pendingStatuses[app.id];
-        const currentStatus = normalizeStatus(app.status);
+        const currentStatus = normalizeApplicationStatus(app.status);
 
         if (!nextStatus || nextStatus === currentStatus) return null;
 
@@ -356,7 +322,7 @@ export default function ApplicationAdminPage() {
       prev.map((app) => {
         const nextStatus = pendingStatuses[app.id];
 
-        if (!nextStatus || nextStatus === normalizeStatus(app.status)) {
+        if (!nextStatus || nextStatus === normalizeApplicationStatus(app.status)) {
           return app;
         }
 
@@ -381,7 +347,7 @@ export default function ApplicationAdminPage() {
     const headers = ["氏名", "メール", "学校名", "所属会", "級", "段位", "申込状況", "備考"];
 
     const rows = filteredApplications.map((app) => {
-      const status = pendingStatuses[app.id] || normalizeStatus(app.status);
+      const status = pendingStatuses[app.id] || normalizeApplicationStatus(app.status);
 
       return [
         app.applicant_name || "",
@@ -550,15 +516,15 @@ export default function ApplicationAdminPage() {
                 <tbody>
                   {filteredApplications.map((app) => {
                     const currentStatus =
-                      pendingStatuses[app.id] || normalizeStatus(app.status);
+                      pendingStatuses[app.id] || normalizeApplicationStatus(app.status);
 
                     const statusClass = STATUS_CLASS[currentStatus] || "";
                     const stripeEnabled = app.tournaments?.stripe_payments_enabled === true;
-                    const choices = stripeEnabled && normalizeStatus(app.status) !== "confirmed"
+                    const choices = stripeEnabled && normalizeApplicationStatus(app.status) !== "confirmed"
                       ? STATUS_OPTIONS.filter(({ value }) => !["payment_confirming", "confirmed"].includes(value))
                       : STATUS_OPTIONS;
                     const isChanged =
-                      currentStatus !== normalizeStatus(app.status);
+                      currentStatus !== normalizeApplicationStatus(app.status);
                     const classLevelName =
                       classLevels.find((item) => item.id === app.class_level_id)
                         ?.name || "未入力";
@@ -581,7 +547,7 @@ export default function ApplicationAdminPage() {
                           <select
                             className={`application-admin-status-select ${statusClass}`}
                             value={currentStatus}
-                            disabled={stripeEnabled && normalizeStatus(app.status) === "confirmed"}
+                            disabled={stripeEnabled && normalizeApplicationStatus(app.status) === "confirmed"}
                             onChange={(e) =>
                               handleStatusChange(app.id, e.target.value)
                             }

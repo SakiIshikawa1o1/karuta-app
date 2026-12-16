@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabase";
+import { APPLICATION_STATUS_LABEL, normalizeApplicationStatus } from "../utils/applicationStatuses";
 
 function Status({ session }) {
   const [applications, setApplications] = useState([]);
@@ -37,18 +38,10 @@ function Status({ session }) {
     fetchApplications();
   }, []);
 
-  const getApplicationStatusLabel = (status) =>
-    ({
-      applied: "申込済み",
-      lottery: "抽選中",
-      selected: "当選",
-      rejected: "落選",
-      payment_pending: "当選・未入金",
-      payment_confirming: "入金確認中",
-      payment_confirmed: "入金確認済み",
-      confirmed: "参加確定",
-      cancelled: "キャンセル済み",
-    }[status] || status || "-");
+  const getApplicationStatusLabel = (status) => {
+    if (status === "payment_confirmed") return "入金確認済み";
+    return APPLICATION_STATUS_LABEL[normalizeApplicationStatus(status)] || status || "-";
+  };
 
   const handleCancel = async (applicationId, applicationStatus) => {
     if (applicationStatus !== "applied") {
@@ -71,8 +64,8 @@ function Status({ session }) {
     fetchApplications();
   };
 
-  const handleReportPayment = async (applicationId, applicationStatus, paymentStatus) => {
-    if (!["selected", "payment_pending"].includes(applicationStatus || paymentStatus)) {
+  const handleReportPayment = async (applicationId, applicationStatus) => {
+    if (normalizeApplicationStatus(applicationStatus) !== "payment_pending") {
       alert("未入金のものだけ入金確認依頼できます。");
       return;
     }
@@ -119,16 +112,8 @@ function Status({ session }) {
 
                 <button
                   style={{ marginLeft: "8px" }}
-                  onClick={() =>
-                    handleReportPayment(
-                      app.id,
-                      app.status,
-                      app.status
-                    )
-                  }
-                  disabled={
-                    !["selected", "payment_pending"].includes(app.status)
-                  }
+                  onClick={() => handleReportPayment(app.id, app.status)}
+                  disabled={normalizeApplicationStatus(app.status) !== "payment_pending"}
                 >
                   入金連絡
                 </button>
