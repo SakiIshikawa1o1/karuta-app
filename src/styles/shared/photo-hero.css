@@ -1,0 +1,28 @@
+/* The tint and photo share the same outer edge on every photo hero. */
+.home-hero,
+.tournament-search-hero,
+.application-status-hero,
+.system-admin-hero,
+.tournament-admin-hero,
+.tournament-create-hero,
+.tournament-edit-hero,
+.application-admin-hero {
+  background-size: 100% 100%, cover !important;
+  background-origin: border-box !important;
+  background-clip: border-box !important;
+  border-bottom: 0 !important;
+}
+
+.tournament-search-hero,
+.application-status-hero {
+  background-image:
+    linear-gradient(
+      90deg,
+      rgba(255, 253, 249, 0.98) 0%,
+      rgba(255, 253, 249, 0.92) 36%,
+      rgba(255, 253, 249, 0.45) 58%,
+      rgba(255, 253, 249, 0.08) 100%
+    ),
+    var(--hero-image);
+  background-position: center, right center;
+}

@@ -112,19 +112,8 @@
         rgba(255, 255, 255, 0.1) 100%
       ),
       var(--hero-image);
-    background-size: 100% 100%, cover;
     background-position: center, left center;
     background-repeat: no-repeat;
-  }
-
-  .home-hero::after {
-    height: 56px;
-    background: linear-gradient(
-      180deg,
-      rgba(255, 248, 245, 0) 0%,
-      rgba(255, 248, 245, 0.9) 93%,
-      rgba(255, 248, 243, 1) 100%
-    );
   }
 
   .home-hero-copy {
@@ -535,13 +524,8 @@
         rgba(255, 255, 255, 0.1) 73%
       ),
       var(--hero-image);
-    background-size: 100% 100%, cover;
     background-position: center, left center;
     background-repeat: no-repeat;
-  }
-
-  .home-hero::after {
-    height: 48px;
   }
 
   .home-hero-copy {
