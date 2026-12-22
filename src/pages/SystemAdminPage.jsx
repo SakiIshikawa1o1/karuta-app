@@ -5,6 +5,30 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../contexts/AuthContext";
 import { sortAffiliationsByKana } from "../utils/affiliations";
 
+function AffiliationPaymentSelect({ value, onChange }) {
+  return (
+    <select
+      aria-label="決済区分"
+      value={value}
+      onChange={(event) => onChange(Number(event.target.value))}
+    >
+      <option value={0}>決済機能なし</option>
+      <option value={2500}>オンライン決済（2,500円）</option>
+      <option value={2650}>オンライン決済（2,650円）</option>
+    </select>
+  );
+}
+
+function affiliationEditValues(affiliation) {
+  return {
+    representative_user_id: affiliation.representative_user_id || "",
+    is_active: affiliation.is_active !== false,
+    approval_code: affiliation.approval_code || "",
+    name_kana: affiliation.name_kana || "",
+    payment_option_yen: affiliation.payment_option_yen ?? 0,
+  };
+}
+
 function UsersIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -132,6 +156,8 @@ export default function SystemAdminPage() {
   const [affiliationName, setAffiliationName] = useState("");
   const [affiliationNameKana, setAffiliationNameKana] = useState("");
   const [affiliationApprovalCode, setAffiliationApprovalCode] = useState("");
+  const [affiliationPaymentOption, setAffiliationPaymentOption] = useState(0);
+  const [savingAffiliation, setSavingAffiliation] = useState(false);
   const [affiliationRepresentativeUserId, setAffiliationRepresentativeUserId] =
     useState("");
   const [selectedNoticeId, setSelectedNoticeId] = useState("");
@@ -320,12 +346,7 @@ export default function SystemAdminPage() {
     const pending = {};
 
     affiliationList.forEach((affiliation) => {
-      pending[affiliation.id] = {
-        representative_user_id: affiliation.representative_user_id || "",
-        is_active: affiliation.is_active !== false,
-        approval_code: affiliation.approval_code || "",
-        name_kana: affiliation.name_kana || "",
-      };
+      pending[affiliation.id] = affiliationEditValues(affiliation);
     });
 
     setPendingAffiliationById(pending);
@@ -459,56 +480,33 @@ export default function SystemAdminPage() {
       return;
     }
 
+    setSavingAffiliation(true);
     const { error } = await supabase.rpc("admin_create_affiliation", {
       p_name: affiliationName.trim(),
       p_representative_user_id: affiliationRepresentativeUserId || null,
       p_approval_code: affiliationApprovalCode,
+      p_name_kana: affiliationNameKana,
+      p_payment_option_yen: affiliationPaymentOption,
     });
 
     if (error) {
       setMessage(`所属会の追加に失敗しました：${error.message}`);
+      setSavingAffiliation(false);
       return;
-    }
-
-    if (affiliationNameKana.trim()) {
-      const { data: createdAffiliation, error: findError } = await supabase
-        .from("affiliations")
-        .select("id")
-        .eq("name", affiliationName.trim())
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (findError) {
-        setMessage(`所属会名（フリガナ）の保存に失敗しました：${findError.message}`);
-        return;
-      }
-
-      if (createdAffiliation?.id) {
-        const { error: kanaError } = await supabase
-          .from("affiliations")
-          .update({
-            name_kana: affiliationNameKana.trim(),
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", createdAffiliation.id);
-
-        if (kanaError) {
-          setMessage(`所属会名（フリガナ）の保存に失敗しました：${kanaError.message}`);
-          return;
-        }
-      }
     }
 
     setAffiliationName("");
     setAffiliationNameKana("");
     setAffiliationApprovalCode("");
     setAffiliationRepresentativeUserId("");
+    setAffiliationPaymentOption(0);
     setMessage("所属会を追加しました。");
-    fetchAffiliations();
+    await fetchAffiliations();
+    setSavingAffiliation(false);
   };
 
   const handleUpdateAffiliation = async (affiliationId) => {
+    setMessage("");
     const pending = pendingAffiliationById[affiliationId];
 
     if (!pending) {
@@ -521,33 +519,25 @@ export default function SystemAdminPage() {
       return;
     }
 
+    setSavingAffiliation(true);
     const { error } = await supabase.rpc("admin_update_affiliation", {
       p_affiliation_id: affiliationId,
       p_representative_user_id: pending.representative_user_id || null,
       p_is_active: pending.is_active,
       p_approval_code: pending.approval_code,
+      p_name_kana: pending.name_kana,
+      p_payment_option_yen: pending.payment_option_yen,
     });
 
     if (error) {
       setMessage(`所属会の更新に失敗しました：${error.message}`);
+      setSavingAffiliation(false);
       return;
     }
 
     setMessage("所属会を更新しました。");
-    const { error: kanaError } = await supabase
-      .from("affiliations")
-      .update({
-        name_kana: pending.name_kana?.trim() || null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", affiliationId);
-
-    if (kanaError) {
-      setMessage(`所属会名（フリガナ）の更新に失敗しました：${kanaError.message}`);
-      return;
-    }
-
-    fetchAffiliations();
+    await fetchAffiliations();
+    setSavingAffiliation(false);
   };
 
   const handleCreateNotice = async () => {
@@ -904,6 +894,7 @@ export default function SystemAdminPage() {
             <div className="system-admin-affiliation-table">
               <div className="system-admin-affiliation-head">
                 <span>所属会名</span>
+                <span>決済区分</span>
                 <span>所属会名（フリガナ）</span>
                 <span>代表者</span>
                 <span>所属会コード</span>
@@ -917,13 +908,8 @@ export default function SystemAdminPage() {
                 </div>
               ) : (
                 affiliations.map((affiliation) => {
-                  const pending = pendingAffiliationById[affiliation.id] || {
-                    representative_user_id:
-                      affiliation.representative_user_id || "",
-                    is_active: affiliation.is_active !== false,
-                    approval_code: affiliation.approval_code || "",
-                    name_kana: affiliation.name_kana || "",
-                  };
+                  const pending = pendingAffiliationById[affiliation.id] ||
+                    affiliationEditValues(affiliation);
 
                   return (
                     <div
@@ -931,6 +917,19 @@ export default function SystemAdminPage() {
                       key={affiliation.id}
                     >
                       <strong>{affiliation.name}</strong>
+
+                      <AffiliationPaymentSelect
+                        value={pending.payment_option_yen}
+                        onChange={(paymentOption) =>
+                          setPendingAffiliationById((prev) => ({
+                            ...prev,
+                            [affiliation.id]: {
+                              ...pending,
+                              payment_option_yen: paymentOption,
+                            },
+                          }))
+                        }
+                      />
 
                       <input
                         type="text"
@@ -1009,6 +1008,7 @@ export default function SystemAdminPage() {
 
                       <button
                         type="button"
+                        disabled={savingAffiliation}
                         onClick={() => handleUpdateAffiliation(affiliation.id)}
                       >
                         更新
@@ -1025,7 +1025,7 @@ export default function SystemAdminPage() {
                 onChange={(event) => setAffiliationName(event.target.value)}
                 placeholder="所属会名"
               />
-              <label className="system-admin-affiliation-kana-field">
+              <label className="system-admin-affiliation-field">
                 <span>所属会名（フリガナ）</span>
                 <input
                   type="text"
@@ -1060,11 +1060,19 @@ export default function SystemAdminPage() {
                   </option>
                 ))}
               </select>
+              <label className="system-admin-affiliation-field">
+                <span>決済区分</span>
+                <AffiliationPaymentSelect
+                  value={affiliationPaymentOption}
+                  onChange={setAffiliationPaymentOption}
+                />
+              </label>
             </div>
 
             <button
               type="button"
               className="system-admin-main-button compact"
+              disabled={savingAffiliation}
               onClick={handleCreateAffiliation}
             >
               <PlusIcon />
