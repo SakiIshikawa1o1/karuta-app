@@ -38,7 +38,7 @@ export default function App() {
   return (
     <div className="app">
       {import.meta.env.VITE_APP_ENV === "DEV" && (
-        <div className="environment-banner">開発環境 DEV</div>
+        <div className="environment-banner">まにまに サンプル版</div>
       )}
       <Header />
 

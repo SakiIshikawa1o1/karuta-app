@@ -74,6 +74,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
     envPrefix: [],
     define: {
       'import.meta.env.VITE_APP_ENV': JSON.stringify(appEnv),
+      'import.meta.env.VITE_SITE_TITLE': JSON.stringify(appEnv === 'DEV' ? 'まにまに サンプル版' : 'karuta-app'),
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(supabaseUrl),
       'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(supabaseKey),
     },
