@@ -867,19 +867,6 @@
   min-height: 115px;
   padding: 22px 34px;
   overflow: hidden;
-  border-bottom: 1px solid rgba(190, 40, 34, 0.1);
-  background:
-    linear-gradient(
-      90deg,
-      rgba(255, 253, 249, 0.98) 0%,
-      rgba(255, 253, 249, 0.92) 36%,
-      rgba(255, 253, 249, 0.45) 58%,
-      rgba(255, 253, 249, 0.08) 100%
-    ),
-    var(--hero-image);
-  background-size: 100% 100%, cover;
-  background-position: center, center right;
-  background-origin: border-box;
   background-repeat: no-repeat;
   display: flex;
   align-items: center;
