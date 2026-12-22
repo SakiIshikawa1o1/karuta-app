@@ -874,12 +874,12 @@
       rgba(255, 253, 249, 0.98) 0%,
       rgba(255, 253, 249, 0.92) 36%,
       rgba(255, 253, 249, 0.45) 58%,
-      rgba(255, 253, 249, 0.08) 74%,
-      rgba(255, 253, 249, 0) 100%
+      rgba(255, 253, 249, 0.08) 100%
     ),
     var(--hero-image);
-  background-size: cover;
-  background-position: center right;
+  background-size: 100% 100%, cover;
+  background-position: center, center right;
+  background-origin: border-box;
   background-repeat: no-repeat;
   display: flex;
   align-items: center;
@@ -943,7 +943,6 @@
     margin: 0 -12px 14px;
     min-height: 100px;
     padding: 20px 18px;
-    background-position: center right;
   }
 
   .tournament-search-hero-copy h1 {

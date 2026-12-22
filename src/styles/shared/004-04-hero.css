@@ -16,15 +16,15 @@
     linear-gradient(
       90deg,
       rgba(255, 255, 255, 0.96) 0%,
-      rgba(255, 255, 255, 0.92) 42%,
-      rgba(255, 255, 255, 0.78) 56%,
-      rgba(255, 255, 255, 0.30) 68%,
-      rgba(255, 255, 255, 0) 78%
+      rgba(255, 255, 255, 0.92) 50%,
+      rgba(255, 255, 255, 0.78) 66%,
+      rgba(255, 255, 255, 0.30) 80%,
+      rgba(255, 255, 255, 0.1) 100%
     ),
     var(--hero-image);
 
-  background-size: 118% auto;
-  background-position: left center;
+  background-size: 100% 100%, cover;
+  background-position: center, left center;
   background-repeat: no-repeat;
 }
 
