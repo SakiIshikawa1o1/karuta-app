@@ -24,12 +24,6 @@
   .mypage-modern :is(.mypage-modern-profile-card, .mypage-modern-menu-card) {
     overflow: clip;
   }
-
-  .app:has(.mypage-modern) .site-header {
-    background: linear-gradient(180deg, #fffdf8, #fffaf6);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
 }
 
 .mypage-modern input,
