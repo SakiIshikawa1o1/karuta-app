@@ -238,26 +238,27 @@
 
 .system-admin-affiliation-head,
 .system-admin-affiliation-row {
-  grid-template-columns: 1.1fr 1fr 1fr 0.75fr 0.55fr 80px !important;
-  min-width: 900px !important;
+  grid-template-columns: 1.1fr 160px 1fr 1fr 0.75fr 0.55fr 80px !important;
+  min-width: 1068px !important;
 }
 
 .system-admin-affiliation-form {
-  grid-template-columns: 1fr 1fr 180px 1fr !important;
+  grid-template-columns: 1fr 1fr 180px 1fr minmax(160px, 1fr) !important;
 }
 
-.system-admin-affiliation-kana-field {
+.system-admin-affiliation-field {
   display: grid;
   gap: 4px;
 }
 
-.system-admin-affiliation-kana-field span {
+.system-admin-affiliation-field span {
   color: #7a5147;
   font-size: 10px;
   font-weight: 900;
 }
 
-.system-admin-affiliation-kana-field input {
+.system-admin-affiliation-field input,
+.system-admin-affiliation-field select {
   width: 100%;
 }
 
