@@ -6,15 +6,17 @@ import { useAuth } from "../contexts/AuthContext";
 import { sortAffiliationsByKana } from "../utils/affiliations";
 
 function AffiliationPaymentSelect({ value, onChange }) {
+  // The existing RPC stores 0 for disabled and legacy codes for enabled.
+  const enabled = value > 0;
+
   return (
     <select
-      aria-label="決済区分"
-      value={value}
-      onChange={(event) => onChange(Number(event.target.value))}
+      aria-label="決済機能"
+      value={enabled ? "enabled" : "disabled"}
+      onChange={(event) => onChange(event.target.value === "enabled" ? 2500 : 0)}
     >
-      <option value={0}>決済機能なし</option>
-      <option value={2500}>オンライン決済（2,500円）</option>
-      <option value={2650}>オンライン決済（2,650円）</option>
+      <option value="disabled">決済機能なし</option>
+      <option value="enabled">決済機能あり</option>
     </select>
   );
 }
@@ -894,7 +896,7 @@ export default function SystemAdminPage() {
             <div className="system-admin-affiliation-table">
               <div className="system-admin-affiliation-head">
                 <span>所属会名</span>
-                <span>決済区分</span>
+                <span>決済機能</span>
                 <span>所属会名（フリガナ）</span>
                 <span>代表者</span>
                 <span>所属会コード</span>
@@ -1061,7 +1063,7 @@ export default function SystemAdminPage() {
                 ))}
               </select>
               <label className="system-admin-affiliation-field">
-                <span>決済区分</span>
+                <span>決済機能</span>
                 <AffiliationPaymentSelect
                   value={affiliationPaymentOption}
                   onChange={setAffiliationPaymentOption}
