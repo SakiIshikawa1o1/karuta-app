@@ -238,12 +238,15 @@ export default function ApplicationStatusPage() {
     setPaymentMessage("");
 
     try {
-      const { data: member } = await supabase
+      const { data: member, error: affiliationError } = await supabase
         .from("profiles")
-        .select("affiliations(payment_option_yen)")
+        .select("affiliations!profiles_affiliation_id_fkey(payment_option_yen)")
         .eq("id", userId)
-        .maybeSingle()
-        .throwOnError();
+        .maybeSingle();
+
+      if (affiliationError) {
+        throw new Error("所属会の決済設定を確認できませんでした。時間をおいてお試しください。");
+      }
 
       if (member?.affiliations?.payment_option_yen > 0) {
         await startCashlessPayment(application);
